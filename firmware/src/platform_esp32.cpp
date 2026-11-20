@@ -136,7 +136,8 @@ EspPlatform::Connection* EspPlatform::open(const std::string& host, bool& reused
   uint32_t started = millis();
   if (!c.client->connect(host.c_str(), 443)) {
     char msg[96];
-    c.client->lastError(msg, sizeof msg);
+    int code = c.client->lastError(msg, sizeof msg);
+    if (code == -0x0050) snprintf(msg, sizeof msg, "connection reset");
     error = "couldn't connect to " + host + " (" + msg + ")";
     return nullptr;
   }
@@ -163,6 +164,7 @@ bool EspPlatform::http(const HttpRequest& req, const HeadFn& on_head, const Data
     ok = exchange(req, host, path, on_head, on_data, error, retry);
     if (!ok) release(host);
     if (!ok && !retry) break;
+    if (!ok) delay(500);
   }
   if (lit) digitalWrite(ACTIVITY_LED, LOW);
   return ok;
@@ -172,7 +174,10 @@ bool EspPlatform::exchange(const HttpRequest& req, const std::string& host, cons
                            const HeadFn& on_head, const DataFn& on_data, std::string& error, bool& retry) {
   bool reused = false;
   Connection* conn = open(host, reused, error);
-  if (!conn) return false;
+  if (!conn) {
+    retry = true;
+    return false;
+  }
   WiFiClientSecure& client = *conn->client;
 
   std::string head = req.method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: keep-alive\r\n";
