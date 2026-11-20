@@ -764,9 +764,9 @@ Result Bot::show(long long edit) {
   }
   std::vector<std::string> counts;
   if (lost) counts.push_back("❌ " + std::to_string(lost) + " can’t win");
-  if (waiting) counts.push_back("⏳ " + std::to_string(waiting) + " waiting");
+  if (waiting) counts.push_back(std::to_string(waiting) + " waiting");
   if (placed) counts.push_back("✅ " + std::to_string(placed) + " bid in");
-  std::string text = "📋 <b>Your snipes</b>\n";
+  std::string text = "<b>Your snipes</b>\n";
   for (size_t i = 0; i < counts.size(); i++) text += (i ? " · " : "") + counts[i];
   if (skipped) text += "\n<i>Prices skipped, a bid is about to go out.</i>";
   text += body;
