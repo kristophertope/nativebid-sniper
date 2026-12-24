@@ -3,6 +3,7 @@ __pycache__/
 .env
 snipes.json
 snipes.json.tmp
+snipes.json.bak
 firmware/host/sniper
 firmware/host/sim
 firmware/third_party/
