@@ -9,6 +9,7 @@
 #include <string>
 
 #include "bot.h"
+#include "json.h"
 #include "nativebid.h"
 #include "pages.h"
 #include "platform_host.h"
@@ -69,6 +70,7 @@ static void describe(Platform& p, const Lot& lot, double left) {
 static int usage() {
   std::fprintf(stderr,
                "usage: sniper bot\n"
+               "       sniper login\n"
                "       sniper info <lot>\n"
                "       sniper confirm <lot> <max>   (signs in and loads the confirmation; never bids)\n"
                "       sniper watch <lot>\n"
@@ -114,6 +116,13 @@ int main(int argc, char** argv) {
   load_env(dir);
   HostPlatform platform(dir + "/snipes.json");
   NativeBid nb(platform, env["NB_USER"], env["NB_PASS"]);
+  {
+    std::string data;
+    JsonDocument doc;
+    if (platform.load_state(data) && !deserializeJson(doc, data)) {
+      nb.restore_cookie(doc["cookie"] | "", doc["cookie_expires"] | 0.0);
+    }
+  }
 
   if (cmd == "info" && argc == 3) {
     Lot lot;
@@ -126,6 +135,12 @@ int main(int argc, char** argv) {
     }
     describe(platform, lot, left);
     return 0;
+  }
+
+  if (cmd == "login" && argc == 2) {
+    Result r = nb.login();
+    platform.log(r.ok() ? "Refresh: signed in" : "\xE2\x9C\x97 " + r.msg);
+    return r.ok() ? 0 : 1;
   }
 
   if (cmd == "watch" && argc == 3) {

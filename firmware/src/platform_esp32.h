@@ -11,6 +11,7 @@
 namespace sniper {
 
 constexpr int ACTIVITY_LED = 2;
+constexpr int BOOT_BUTTON = 0;
 
 class EspPlatform : public Platform {
  public:

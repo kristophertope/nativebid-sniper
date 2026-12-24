@@ -1,6 +1,8 @@
 #include "web.h"
 
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 
 #include "scanner.h"
@@ -79,6 +81,43 @@ Reply Web::text(const std::string& method, const std::string& url, const std::st
   });
 }
 
+static double http_date(const std::string& s) {
+  static const char* months = "janfebmaraprmayjunjulaugsepoctnovdec";
+  int day = 0, month = -1, year = 0, hh = 0, mm = 0, ss = 0;
+  std::string tok;
+  auto take = [&] {
+    if (tok.empty()) return;
+    if (tok.find(':') != std::string::npos) {
+      std::sscanf(tok.c_str(), "%d:%d:%d", &hh, &mm, &ss);
+    } else if (std::isdigit((unsigned char)tok[0])) {
+      int v = std::atoi(tok.c_str());
+      if (tok.size() == 4) {
+        year = v;
+      } else {
+        day = v;
+      }
+    } else if (tok.size() >= 3 && month < 0) {
+      const char* m = std::strstr(months, lower(tok.substr(0, 3)).c_str());
+      if (m && (m - months) % 3 == 0) month = (int)(m - months) / 3;
+    }
+    tok.clear();
+  };
+  for (char c : s) {
+    if (std::isalnum((unsigned char)c) || c == ':') {
+      tok += c;
+    } else {
+      take();
+    }
+  }
+  take();
+  if (!day || month < 0 || !year) return 0;
+  int y = month < 2 ? year - 1 : year;
+  int era = y / 400, yoe = y - era * 400, mp = (month + 10) % 12;
+  int doy = (153 * mp + 2) / 5 + day - 1;
+  long days = era * 146097L + yoe * 365L + yoe / 4 - yoe / 100 + doy - 719468;
+  return days * 86400.0 + hh * 3600 + mm * 60 + ss;
+}
+
 void Web::store_cookie(const std::string& header) {
   size_t semi = header.find(';');
   std::string pair = header.substr(0, semi);
@@ -105,9 +144,40 @@ void Web::store_cookie(const std::string& header) {
   }
   if (expired) {
     jar_.erase(name);
+    expires_.erase(name);
   } else {
     jar_[name] = value;
+    if (exp != std::string::npos) {
+      size_t end = attrs.find(';', exp);
+      double t = http_date(attrs.substr(exp + 8, end == std::string::npos ? std::string::npos : end - exp - 8));
+      if (t > 0) expires_[name] = t;
+    }
   }
+}
+
+void Web::set_cookies(const std::string& header) {
+  size_t start = 0;
+  while (start < header.size()) {
+    size_t semi = header.find(';', start);
+    std::string pair = header.substr(start, semi == std::string::npos ? std::string::npos : semi - start);
+    size_t eq = pair.find('=');
+    if (eq != std::string::npos) {
+      std::string name = trim(pair.substr(0, eq)), value = trim(pair.substr(eq + 1));
+      if (!name.empty() && !value.empty()) jar_[name] = value;
+    }
+    if (semi == std::string::npos) break;
+    start = semi + 1;
+  }
+}
+
+std::string Web::cookie(const std::string& name) const {
+  auto it = jar_.find(name);
+  return it == jar_.end() ? "" : it->second;
+}
+
+double Web::expires(const std::string& name) const {
+  auto it = expires_.find(name);
+  return it == expires_.end() ? 0 : it->second;
 }
 
 std::string Web::cookie_header() const {

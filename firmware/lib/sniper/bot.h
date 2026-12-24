@@ -38,6 +38,7 @@ class Bot {
   void press(const std::string& query_id, const std::string& data, long long message_id);
   Result flush();
   void say(const std::string& text, const Keyboard& kb = Keyboard::none(), long long edit = 0);
+  void check_soon() { checked_in_ = 0; }
   std::vector<Snipe> snipes;
 
  private:
@@ -77,6 +78,8 @@ class Bot {
   std::map<long, double> failing_since_;
   long long offset_ = -1;
   long next_id_ = 1;
+  double checked_in_ = 0;
+  Result check_in();
   std::string saved_;
 };
 

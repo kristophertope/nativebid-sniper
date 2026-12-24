@@ -76,6 +76,12 @@ static double check_after(double left) {
   return std::min(300.0, std::max(5.0, (left - LEAD - BID_WINDOW) / 2));
 }
 
+static std::string day(double t) {
+  std::string w = when(t);
+  size_t comma = w.find(',');
+  return w.substr(4, comma == std::string::npos ? std::string::npos : comma - 4);
+}
+
 std::string plain(const std::string& html) {
   std::string out;
   for (size_t i = 0; i < html.size(); i++) {
@@ -101,6 +107,8 @@ void Bot::load() {
   }
   offset_ = doc["offset"].isNull() ? -1 : doc["offset"].as<long long>();
   next_id_ = doc["next_id"] | 1L;
+  checked_in_ = doc["checked_in"] | 0.0;
+  nb_.restore_cookie(doc["cookie"] | "", doc["cookie_expires"] | 0.0);
   for (JsonObject o : doc["snipes"].as<JsonArray>()) {
     Snipe s;
     s.id = o["id"] | 0L;
@@ -125,6 +133,12 @@ void Bot::save() {
     doc["offset"] = nullptr;
   }
   doc["next_id"] = next_id_;
+  if (checked_in_ > 0) doc["checked_in"] = checked_in_;
+  std::string cookie = nb_.saved_cookie();
+  if (!cookie.empty()) {
+    doc["cookie"] = cookie;
+    doc["cookie_expires"] = nb_.cookie_expires();
+  }
   JsonArray arr = doc["snipes"].to<JsonArray>();
   for (const auto& s : snipes) {
     JsonObject o = arr.add<JsonObject>();
@@ -205,6 +219,11 @@ bool Bot::start() {
     p_.log("\xE2\x9C\x97 " + r.msg);
     return false;
   }
+  if (nb_.using_cookie()) {
+    say("Refresh: signed in to NativeBid with the saved cookie · expires " + day(nb_.cookie_expires()));
+    checked_in_ = p_.now();
+    save();
+  }
   size_t count = pending();
   say("🤖 <b>Bot started</b> · " + std::to_string(count) + " snipe" + (count == 1 ? "" : "s") + " pending\n\n" + HELP);
   return true;
@@ -221,7 +240,26 @@ void Bot::run() {
   }
 }
 
+Result Bot::check_in() {
+  double before = nb_.cookie_expires();
+  Result r = retrying(p_, [&] { return nb_.login(); });
+  if (r.err == Err::Network) return r;
+  checked_in_ = p_.now();
+  if (r.ok()) {
+    double after = nb_.cookie_expires();
+    say("Signed in · cookie expires " + day(after) + (after != before ? " (renewed)" : ""));
+  } else {
+    say(esc(r.msg));
+  }
+  save();
+  return {};
+}
+
 Result Bot::tick() {
+  if (nb_.using_cookie() && p_.now() - checked_in_ >= 24 * 3600) {
+    Result c = check_in();
+    if (!c.ok()) return c;
+  }
   Result r = refresh();
   if (!r.ok()) return r;
   double now = p_.now();

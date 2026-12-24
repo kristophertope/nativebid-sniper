@@ -38,6 +38,9 @@ static std::string boot_note;
 static uint32_t offline_since = 0;
 static uint32_t wifi_retried = 0;
 static uint32_t heap_reported = 0;
+static volatile bool boot_pressed = false;
+
+static void IRAM_ATTR on_boot_button() { boot_pressed = true; }
 
 static bool load_settings() {
   Preferences prefs;
@@ -164,6 +167,8 @@ void setup() {
   Serial.begin(115200);
   pinMode(ACTIVITY_LED, OUTPUT);
   digitalWrite(ACTIVITY_LED, LOW);
+  pinMode(BOOT_BUTTON, INPUT_PULLUP);
+  attachInterrupt(BOOT_BUTTON, on_boot_button, FALLING);
   delay(300);
   Serial.println("\nNativeBid sniper starting");
   if (!load_settings()) {
@@ -197,6 +202,11 @@ void loop() {
     if (!boot_note.empty()) bot->say("⚠️ Restarted after " + boot_note + ". Snipes were kept.");
     boot_note.clear();
     return;
+  }
+  if (boot_pressed) {
+    boot_pressed = false;
+    platform.log("BOOT button pressed; checking in");
+    bot->check_soon();
   }
   Result r = bot->tick();
   if (!r.ok()) {

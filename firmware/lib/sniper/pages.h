@@ -55,6 +55,12 @@ class ConfirmPage : public Scanner {
   size_t end_ = 0;
 };
 
+class SignedInPage : public Scanner {
+ public:
+  enum { R_SIGNED_IN };
+  SignedInPage();
+};
+
 class LoginPage : public Scanner {
  public:
   enum { R_ERROR };

@@ -20,6 +20,10 @@ class NativeBid {
   virtual Result watch(const std::string& listing_id);
   virtual Result confirm(const Lot& lot, double amount, std::string& action, std::string& params, std::string& total);
   virtual Result place(const std::string& action, const std::string& params, bool& ok, std::string& message);
+  bool using_cookie() const { return seeded_; }
+  std::string saved_cookie() const;
+  double cookie_expires() const;
+  void restore_cookie(const std::string& cookie, double expires);
   std::map<std::string, std::string> messages;
 
  protected:
@@ -29,6 +33,8 @@ class NativeBid {
   Web web_;
   std::string user_;
   std::string password_;
+  bool seeded_ = false;
+  double expires_ = 1799291823;
 };
 
 enum class Wait { Fire, Ended, Later };

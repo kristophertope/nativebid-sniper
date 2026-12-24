@@ -54,6 +54,15 @@ Result NativeBid::time_remaining(const std::string& listing_id, double& left) {
 }
 
 Result NativeBid::login() {
+  if (seeded_) {
+    SignedInPage page;
+    Reply r = web_.scan(std::string(BASE) + "/", page);
+    if (!r.ok) return Result::network(r.error);
+    if (r.status != 200) return Result::site("Sign-in failed: NativeBid returned HTTP " + std::to_string(r.status));
+    if (!page.has(SignedInPage::R_SIGNED_IN)) return Result::site("Sign-in failed: the saved cookie isn\xE2\x80\x99t signed in.");
+    p_.log("Signed in with the saved cookie");
+    return {};
+  }
   if (user_.empty() || password_.empty()) return Result::site("Set NB_USER and NB_PASS first.");
   std::string form = form_encode({{"username", user_}, {"password", password_}, {"rememberMe", "false"}, {"returnUrl", ""}});
   LoginPage page;
@@ -77,6 +86,33 @@ Result NativeBid::login() {
   }
   p_.log("Signed in as " + user_);
   return {};
+}
+
+static const char* AUTH = ".AspNet.ApplicationCookie";
+static const char* USER_ID = "userId";
+
+std::string NativeBid::saved_cookie() const {
+  if (!seeded_) return "";
+  std::string out;
+  for (const char* name : {AUTH, USER_ID}) {
+    std::string v = web_.cookie(name);
+    if (v.empty()) continue;
+    if (!out.empty()) out += "; ";
+    out += std::string(name) + "=" + v;
+  }
+  return out;
+}
+
+double NativeBid::cookie_expires() const {
+  double seen = web_.expires(AUTH);
+  return seen > 0 ? seen : expires_;
+}
+
+void NativeBid::restore_cookie(const std::string& cookie, double expires) {
+  if (cookie.empty()) return;
+  web_.set_cookies(cookie);
+  seeded_ = true;
+  if (expires > 0) expires_ = expires;
 }
 
 Result NativeBid::watch(const std::string& listing_id) {

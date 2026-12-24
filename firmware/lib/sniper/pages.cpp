@@ -158,6 +158,12 @@ void ConfirmPage::add_input(const std::string& s) {
   fields.emplace_back(a["name"], a.count("value") ? a["value"] : "");
 }
 
+SignedInPage::SignedInPage() {
+  static const auto signed_in = compile_all({"/Account/Logoff"});
+  rule(R_SIGNED_IN, signed_in);
+  needed_ = {R_SIGNED_IN};
+}
+
 LoginPage::LoginPage() {
   static const auto error = compile_all({"validation-summary-errors%*>>%.<li%*>>%c</li>"});
   rule(R_ERROR, error);
