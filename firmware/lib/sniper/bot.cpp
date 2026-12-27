@@ -283,6 +283,14 @@ Result Bot::tick() {
   return poll((int)std::min(25.0, wait));
 }
 
+bool Bot::bid_within(double seconds) const {
+  double now = p_.now();
+  return std::any_of(snipes.begin(), snipes.end(), [&](const Snipe& s) {
+    if (s.state != "pending") return false;
+    return s.now || (now >= s.ends - LEAD - BID_WINDOW - seconds && now < s.ends + seconds);
+  });
+}
+
 double Bot::next_event() {
   double t = p_.now() + 25;
   for (const auto& s : snipes) {

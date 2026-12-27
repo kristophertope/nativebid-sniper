@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 
+#include "log_ring.h"
 #include "scanner.h"
 #include "text.h"
 
@@ -96,6 +97,7 @@ bool split_url(const std::string& url, std::string& host, std::string& path) {
 constexpr size_t MAX_CONNECTIONS = 2;
 constexpr size_t MAX_SKIP = 300 * 1024;
 constexpr uint32_t SKIP_MS = 4000;
+constexpr int32_t CONNECT_MS = 15000;
 
 void EspPlatform::release(const std::string& host) {
   for (size_t i = 0; i < connections_.size(); i++) {
@@ -133,8 +135,9 @@ EspPlatform::Connection* EspPlatform::open(const std::string& host, bool& reused
   c.client.reset(new WiFiClientSecure());
   c.client->setCACertBundle(crt_bundle_start);
   c.client->setHandshakeTimeout(15);
+  log("Connecting to " + host);
   uint32_t started = millis();
-  if (!c.client->connect(host.c_str(), 443)) {
+  if (!c.client->connect(host.c_str(), 443, CONNECT_MS)) {
     char msg[96];
     int code = c.client->lastError(msg, sizeof msg);
     if (code == -0x0050) snprintf(msg, sizeof msg, "connection reset");
@@ -161,9 +164,11 @@ bool EspPlatform::http(const HttpRequest& req, const HeadFn& on_head, const Data
   bool ok = false;
   for (int attempt = 0; attempt < 2 && !ok; attempt++) {
     bool retry = false;
+    esp_task_wdt_reset();
     ok = exchange(req, host, path, on_head, on_data, error, retry);
     if (!ok) release(host);
     if (!ok && !retry) break;
+    if (!ok && attempt == 0) log("Trying again: " + error);
     if (!ok) delay(500);
   }
   if (lit) digitalWrite(ACTIVITY_LED, LOW);
@@ -179,6 +184,7 @@ bool EspPlatform::exchange(const HttpRequest& req, const std::string& host, cons
     return false;
   }
   WiFiClientSecure& client = *conn->client;
+  esp_task_wdt_reset();
 
   std::string head = req.method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: keep-alive\r\n";
   for (const auto& h : req.headers) head += h.name + ": " + h.value + "\r\n";
@@ -313,8 +319,12 @@ void EspPlatform::sleep(double seconds) {
 }
 
 void EspPlatform::log(const std::string& line) {
-  Serial.printf("%s %s  [heap %u, min %u, block %u]\n", clock_time(now()).c_str(), line.c_str(), ESP.getFreeHeap(),
-                ESP.getMinFreeHeap(), ESP.getMaxAllocHeap());
+  char heap[64];
+  snprintf(heap, sizeof heap, "  [heap %u, min %u, block %u]", (unsigned)ESP.getFreeHeap(),
+           (unsigned)ESP.getMinFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+  std::string full = when(now()) + " " + line + heap;
+  log_ring_add(full);
+  Serial.println(full.c_str());
 }
 
 bool EspPlatform::load_state(std::string& out) {

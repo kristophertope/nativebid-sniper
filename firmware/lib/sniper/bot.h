@@ -39,6 +39,7 @@ class Bot {
   Result flush();
   void say(const std::string& text, const Keyboard& kb = Keyboard::none(), long long edit = 0);
   void check_soon() { checked_in_ = 0; }
+  bool bid_within(double seconds) const;
   std::vector<Snipe> snipes;
 
  private:

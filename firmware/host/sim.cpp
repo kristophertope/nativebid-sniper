@@ -620,8 +620,30 @@ static void time_replies() {
   check("{\"secondsRemaining\": 0, \"error\": \"ERROR_NOT_FOUND\"}", false, 0);
 }
 
+static void update_hold() {
+  std::printf("\nscenario: updates are held while a bid is close\n");
+  Clock c;
+  FakeNB nb(c);
+  FakeTG tg(c);
+  Bot bot(c, nb, tg);
+  Snipe s;
+  s.id = 1;
+  s.ends = c.t + 3600;
+  bot.snipes.push_back(s);
+  expect(!bot.bid_within(600), "an hour before the end, updates are allowed");
+  bot.snipes[0].ends = c.t + 500;
+  expect(bot.bid_within(600), "close to the end, updates are held");
+  bot.snipes[0].ends = c.t - 3600;
+  expect(!bot.bid_within(600), "a stale snipe doesn't hold updates forever");
+  bot.snipes[0].now = true;
+  expect(bot.bid_within(600), "a -now bid holds updates");
+  bot.snipes[0].state = "placed";
+  expect(!bot.bid_within(600), "a placed bid doesn't hold updates");
+}
+
 int main() {
   bid_now();
+  update_hold();
   time_replies();
   command_burst();
   failing_bid();

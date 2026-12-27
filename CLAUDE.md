@@ -10,6 +10,15 @@ Flashing the settings image overwrites the device's saved state (snipes, Telegra
 
 Stop the Mac bot (`firmware/host/sniper bot`) while the board is running; both use the same Telegram bot.
 
+## Wireless updates and logs
+
+From a Mac on the same network as the board, using `OTA_PASS` from `.env`:
+
+- `firmware/tools/.venv/bin/python firmware/tools/wireless.py log` prints the recent log. It survives restarts but not a power cut.
+- `~/.platformio/penv/bin/pio run -d firmware`, then `firmware/tools/.venv/bin/python firmware/tools/wireless.py update` sends new firmware. The board refuses while a bid is within 5 minutes.
+
+If `nativebid-sniper.local` isn't found, add the board's IP address to the end of the command. The settings image, including the cookie and `OTA_PASS` itself, still needs USB.
+
 ## Cloudflare and sign-in
 
 Cloudflare challenges `/Account/*` on nativebid.com, so the board can't post the sign-in form. It signs in with cookies copied from a browser instead: `.AspNet.ApplicationCookie` and `userId`. They come from DevTools → Application → Cookies on www.nativebid.com. Never use `cf_clearance`.

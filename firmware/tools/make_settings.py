@@ -30,7 +30,7 @@ def main():
     ssid, tz, out = sys.argv[1:]
     password = os.environ.get("WIFI_PASS", "")
     env = read_env(os.path.join(ROOT, ".env"))
-    missing = [k for k in ("NB_USER", "NB_PASS", "TG_TOKEN", "TG_CHAT_ID") if not env.get(k)]
+    missing = [k for k in ("NB_USER", "NB_PASS", "TG_TOKEN", "TG_CHAT_ID", "OTA_PASS") if not env.get(k)]
     if missing or not password:
         sys.exit("missing: " + ", ".join(missing + ([] if password else ["WIFI_PASS"])))
     rows = [
@@ -42,6 +42,7 @@ def main():
         ("tg_token", "data", "string", env["TG_TOKEN"]),
         ("tg_chat", "data", "string", env["TG_CHAT_ID"]),
         ("tz", "data", "string", tz),
+        ("ota_pass", "data", "string", env["OTA_PASS"]),
     ]
     state = os.path.join(ROOT, "snipes.json")
     if os.path.exists(state):
