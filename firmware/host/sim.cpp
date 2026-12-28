@@ -74,8 +74,13 @@ struct FakeNB : NativeBid {
     return nullptr;
   }
   double slow_until = 0;
+  int drop_lookups = 0;
   Result lot(const std::string& ref, Lot& out) override {
     if (c.t - 1000000 < slow_until && ref.rfind("url", 0) != 0) c.sleep(8);
+    if (drop_lookups > 0) {
+      drop_lookups--;
+      return Result::network("no response");
+    }
     FakeLot* f = by_ref(ref);
     if (!f) return Result::site("no lot " + ref);
     std::string key;
@@ -111,7 +116,9 @@ struct FakeNB : NativeBid {
     return Result::site("unknown id");
   }
   std::vector<std::string> watched;
+  std::function<void()> on_watch;
   Result watch(const std::string& id) override {
+    if (on_watch) on_watch();
     watched.push_back(id);
     return {};
   }
@@ -641,7 +648,31 @@ static void update_hold() {
   expect(!bot.bid_within(600), "a placed bid doesn't hold updates");
 }
 
+static void flaky_connection() {
+  std::printf("\nscenario: a flaky connection\n");
+  Clock c;
+  FakeNB nb(c);
+  FakeTG tg(c);
+  nb.lots["J"] = {"1", c.t + 7200, 2.0, nullptr};
+  Bot bot(c, nb, tg);
+  bot.start();
+  bot.flush();
+  size_t before = tg.sent.size(), at_watch = 0;
+  nb.on_watch = [&] { at_watch = tg.sent.size(); };
+  bot.handle("/snipe J 5");
+  expect(at_watch == before + 1, "the snipe card is sent before the lot is watched");
+  nb.drop_lookups = 1;
+  bot.handle("/list");
+  bot.flush();
+  expect(tg.sent.back().second.find("Price unavailable") == std::string::npos, "/list retries a dropped price lookup");
+  nb.drop_lookups = 2;
+  bot.handle("/list");
+  bot.flush();
+  expect(tg.sent.back().second.find("Price unavailable") != std::string::npos, "/list still answers when the retry fails");
+}
+
 int main() {
+  flaky_connection();
   bid_now();
   update_hold();
   time_replies();

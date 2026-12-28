@@ -39,7 +39,7 @@ class Telegram {
   virtual ~Telegram() = default;
   long long chat_id() const { return chat_id_; }
   void release() { p_.release("api.telegram.org"); }
-  virtual Result call(const char* method, const JsonDocument& params, JsonDocument& reply, int wait = 15);
+  virtual Result call(const char* method, const JsonDocument& params, JsonDocument& reply, int wait = 30);
   virtual Result send(const std::string& text, const Keyboard& kb, long long edit = 0);
   virtual Result send_plain(const std::string& text);
   virtual Result answer(const std::string& query_id, const std::string& text = "", bool alert = false);

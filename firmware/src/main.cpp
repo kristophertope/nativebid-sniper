@@ -75,6 +75,7 @@ static bool connect_wifi() {
   if (WiFi.status() == WL_CONNECTED) return true;
   Serial.printf("Connecting to WiFi \"%s\"", settings.wifi_ssid.c_str());
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
   WiFi.begin(settings.wifi_ssid.c_str(), settings.wifi_pass.c_str());
   for (int i = 0; i < 60 && WiFi.status() != WL_CONNECTED; i++) {
@@ -173,8 +174,8 @@ static void report_heap() {
   if (heap_reported && millis() - heap_reported < HEAP_REPORT_MS) return;
   heap_reported = millis();
   uint32_t up = millis() / 60000;
-  char line[48];
-  snprintf(line, sizeof line, "Up %uh %02um", (unsigned)(up / 60), (unsigned)(up % 60));
+  char line[64];
+  snprintf(line, sizeof line, "Up %uh %02um, signal %d dBm", (unsigned)(up / 60), (unsigned)(up % 60), (int)WiFi.RSSI());
   platform.log(line);
 }
 

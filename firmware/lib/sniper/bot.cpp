@@ -710,6 +710,7 @@ Result Bot::add(const std::string& ref, double max_bid, long long edit, bool now
   snipes.push_back(s);
   save();
   Result shown = card(s.id, &lot, left, "🎯 <b>Snipe #" + std::to_string(s.id) + " scheduled</b>", NAN, edit);
+  if (!now_flag) flush();
   r = nb_.watch(lot.listing_id);
   if (!r.ok()) p_.log("Couldn’t watch lot " + lot.listing_id + " (" + r.msg + ")");
   return shown;
@@ -768,7 +769,9 @@ Result Bot::show(long long edit) {
       break;
     }
     Lot lot;
-    if (nb_.lot(s->url, lot).ok()) lots[s->id] = lot;
+    Result r = nb_.lot(s->url, lot);
+    if (r.err == Err::Network && p_.now() + 20 <= window) r = nb_.lot(s->url, lot);
+    if (r.ok()) lots[s->id] = lot;
   }
   now = p_.now();
   int lost = 0, waiting = 0, placed = 0;

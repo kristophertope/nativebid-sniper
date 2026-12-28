@@ -203,7 +203,7 @@ bool EspPlatform::exchange(const HttpRequest& req, const std::string& host, cons
   Reader in(client, millis() + (uint32_t)req.timeout_s * 1000);
   std::string line;
   if (!in.line(line) || !starts_with(line, "HTTP/")) {
-    retry = reused && in.received() == 0;
+    retry = reused && in.received() == 0 && !client.connected();
     error = in.received() ? "bad response from " + host : "no response from " + host;
     return false;
   }
