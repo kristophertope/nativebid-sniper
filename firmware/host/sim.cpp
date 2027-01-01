@@ -648,6 +648,30 @@ static void update_hold() {
   expect(!bot.bid_within(600), "a placed bid doesn't hold updates");
 }
 
+static void silent_restart() {
+  std::printf("\nscenario: restarting when no site answers\n");
+  Clock c;
+  FakeNB nb(c);
+  FakeTG tg(c);
+  Bot bot(c, nb, tg);
+  expect(!bot.restart_for_silence(119), "under 2 minutes of silence, no restart");
+  expect(bot.restart_for_silence(120), "2 minutes of silence with no snipes restarts");
+  Snipe s;
+  s.id = 1;
+  s.ends = c.t + 3600;
+  bot.snipes.push_back(s);
+  expect(!bot.restart_for_silence(60), "one slow request with a snipe waiting doesn't restart");
+  expect(bot.restart_for_silence(120), "a snipe an hour away doesn't block the restart");
+  bot.snipes[0].ends = c.t + LEAD + 31;
+  expect(bot.restart_for_silence(120), "31s before bidding starts, it can still restart");
+  bot.snipes[0].ends = c.t + LEAD + 30;
+  expect(!bot.restart_for_silence(120), "30s before bidding starts, it holds off");
+  bot.snipes[0].ends = c.t + LEAD;
+  expect(!bot.restart_for_silence(600), "no restart while bidding");
+  bot.snipes[0].state = "placed";
+  expect(bot.restart_for_silence(120), "once the bid is placed, it can restart again");
+}
+
 static void flaky_connection() {
   std::printf("\nscenario: a flaky connection\n");
   Clock c;
@@ -675,6 +699,7 @@ int main() {
   flaky_connection();
   bid_now();
   update_hold();
+  silent_restart();
   time_replies();
   command_burst();
   failing_bid();

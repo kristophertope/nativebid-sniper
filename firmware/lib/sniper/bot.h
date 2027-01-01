@@ -14,6 +14,8 @@ namespace sniper {
 constexpr double LEAD = 60;
 constexpr double BID_WINDOW = 15;
 constexpr double GIVE_UP_AFTER = 24 * 3600;
+constexpr double SILENT_GIVE_UP = 2 * 60;
+constexpr double SILENT_HOLD = 15;
 
 struct Snipe {
   long id = 0;
@@ -40,6 +42,7 @@ class Bot {
   void say(const std::string& text, const Keyboard& kb = Keyboard::none(), long long edit = 0);
   void check_soon() { checked_in_ = 0; }
   bool bid_within(double seconds) const;
+  bool restart_for_silence(double silent) const;
   std::vector<Snipe> snipes;
 
  private:

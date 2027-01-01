@@ -291,6 +291,8 @@ bool Bot::bid_within(double seconds) const {
   });
 }
 
+bool Bot::restart_for_silence(double silent) const { return silent >= SILENT_GIVE_UP && !bid_within(SILENT_HOLD); }
+
 double Bot::next_event() {
   double t = p_.now() + 25;
   for (const auto& s : snipes) {

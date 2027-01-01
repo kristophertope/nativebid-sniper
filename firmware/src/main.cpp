@@ -27,8 +27,6 @@ constexpr uint32_t HEAP_REPORT_MS = 10 * 60 * 1000;
 constexpr uint32_t WIFI_RESTART = 0x57494649;
 constexpr uint32_t UPDATE_RESTART = 0x55504454;
 constexpr uint32_t SILENT_RESTART = 0x4D555445;
-constexpr uint32_t SILENT_GIVE_UP_MS = 10 * 60 * 1000;
-constexpr double SILENT_HOLD_S = 60;
 constexpr double UPDATE_HOLD_S = 5 * 60;
 
 RTC_NOINIT_ATTR static uint32_t restart_note;
@@ -150,7 +148,7 @@ static std::string why_restarted() {
       return "a power dip";
     default:
       if (wifi) return "WiFi was down for 10 minutes";
-      if (silent) return "10 minutes with no answer from any site";
+      if (silent) return "2 minutes with no answer from any site";
       return update ? "a wireless update" : "";
   }
 }
@@ -164,9 +162,10 @@ static void restart_if_updated() {
 }
 
 static void restart_if_silent() {
-  if (platform.silent_ms() < SILENT_GIVE_UP_MS || (bot && bot->bid_within(SILENT_HOLD_S))) return;
+  double silent = platform.silent_ms() / 1000.0;
+  if (bot ? !bot->restart_for_silence(silent) : silent < SILENT_GIVE_UP) return;
   report_wifi();
-  platform.log("No answer from any site for 10 minutes; restarting (WiFi status " + std::to_string((int)WiFi.status()) +
+  platform.log("No answer from any site for 2 minutes; restarting (WiFi status " + std::to_string((int)WiFi.status()) +
                ", signal " + std::to_string((int)WiFi.RSSI()) + " dBm)");
   restart_note = SILENT_RESTART;
   Serial.flush();

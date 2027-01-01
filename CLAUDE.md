@@ -47,12 +47,12 @@ If macOS can ping the board but `wireless.py` says "No route to host", check tha
 The board restarts itself when:
 
 - the main loop is stuck for 60 seconds (watchdog)
-- WiFi has been down for 10 minutes
-- no site has answered for 10 minutes, even if WiFi looks connected. This one waits if bidding is about to start or under way.
+- no site has answered for 2 minutes, whether or not WiFi looks connected. This one waits from 30 seconds before bidding starts until bidding is over.
+- WiFi has been down for 10 minutes, which only matters when the 2-minute restart is waiting
 
 Snipes survive a restart, and Telegram says why it happened.
 
-WiFi power saving must stay on, which is the default. Turning it off (`WiFi.setSleep(false)`, in 772395b) came with 6 dropouts in about 6 hours on 2026-12-28. With it back on there were about 9 bad spells in 3.4 days, and the no-answer restart fired twice and recovered both times. The cause of the remaining dropouts isn't known; signal was good throughout. The next thing to test is turning off the wireless updates and log server.
+WiFi power saving must stay on, which is the default. Turning it off (`WiFi.setSleep(false)`, in 772395b) came with 6 dropouts in about 6 hours on 2026-12-28. With it back on there were about 9 bad spells in 3.4 days, and the no-answer restart, then set to 10 minutes, fired twice and recovered both times. The cause of the remaining dropouts isn't known; signal was good throughout. The next thing to test is turning off the wireless updates and log server.
 
 ## Changing the firmware
 
