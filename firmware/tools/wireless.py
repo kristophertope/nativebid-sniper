@@ -1,3 +1,4 @@
+import http.client
 import hashlib
 import os
 import socket
@@ -54,14 +55,56 @@ def update(address, password):
     sys.exit("the board hasn't come back after 3 minutes")
 
 
+def newer(lines, last):
+    if last in lines:
+        return lines[len(lines) - lines[::-1].index(last):]
+    return (["--- gap: older lines were lost ---"] if last else []) + lines
+
+
+def ping(host):
+    out = subprocess.run(["ping", "-c", "20", "-i", "0.5", host], capture_output=True, text=True).stdout
+    return " ".join(line.strip() for line in out.splitlines()[-2:] if "packet" in line or "round-trip" in line)
+
+
+def record(host, password):
+    folder = os.path.join(ROOT, "firmware", "logs")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    path = os.path.join(folder, time.strftime("board-%Y%m%d-%H%M%S.log"))
+    last = ""
+    address = None
+    print(f"Saving to {path}", flush=True)
+    while True:
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        out = []
+        try:
+            address = socket.gethostbyname(host)
+        except OSError as e:
+            out.append(f"### {stamp} name lookup failed: {e}")
+        if address:
+            out.append(f"### {stamp} ping: {ping(address)}")
+            try:
+                lines = fetch(address, password, "/log").splitlines()
+                fresh = newer(lines, last)
+                out += fresh
+                last = lines[-1] if lines else last
+            except (OSError, http.client.HTTPException) as e:
+                out.append(f"### {stamp} log fetch failed: {e}")
+        with open(path, "a") as f:
+            f.write("\n".join(out) + "\n")
+        os.chmod(path, 0o600)
+        time.sleep(170)
+
+
 def main():
-    if len(sys.argv) not in (2, 3) or sys.argv[1] not in ("log", "status", "update"):
-        sys.exit("usage: wireless.py log|status|update [board address]")
+    if len(sys.argv) not in (2, 3) or sys.argv[1] not in ("log", "status", "update", "record"):
+        sys.exit("usage: wireless.py log|status|update|record [board address]")
     password = read_env(os.path.join(ROOT, ".env")).get("OTA_PASS")
     if not password:
         sys.exit("OTA_PASS is missing from .env")
     host = sys.argv[2] if len(sys.argv) == 3 else HOST
     try:
+        if sys.argv[1] == "record":
+            return record(host, password)
         address = socket.gethostbyname(host)
         if sys.argv[1] == "update":
             update(address, password)

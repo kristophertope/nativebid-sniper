@@ -12,3 +12,4 @@ firmware/.pio/
 firmware/backup/
 firmware/tools/.venv/
 firmware/data/
+firmware/logs/

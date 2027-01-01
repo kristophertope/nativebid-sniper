@@ -23,6 +23,8 @@ class EspPlatform : public Platform {
   bool save_state(const std::string& data) override;
   void release(const std::string& host) override;
   void release_all();
+  std::string traffic();
+  uint32_t silent_ms() const;
 
  private:
   struct Connection {
@@ -34,6 +36,11 @@ class EspPlatform : public Platform {
                 const DataFn& on_data, std::string& error, bool& retry);
   Connection* open(const std::string& host, bool& reused, std::string& error);
   std::vector<Connection> connections_;
+  uint32_t heard_ = 0;
+  unsigned requests_ = 0;
+  unsigned failed_ = 0;
+  uint32_t slowest_ = 0;
+  std::string slowest_host_;
 };
 
 }

@@ -162,6 +162,7 @@ bool EspPlatform::http(const HttpRequest& req, const HeadFn& on_head, const Data
   bool lit = contains(host, "nativebid.com");
   if (lit) digitalWrite(ACTIVITY_LED, HIGH);
   bool ok = false;
+  uint32_t began = millis();
   for (int attempt = 0; attempt < 2 && !ok; attempt++) {
     bool retry = false;
     esp_task_wdt_reset();
@@ -172,6 +173,17 @@ bool EspPlatform::http(const HttpRequest& req, const HeadFn& on_head, const Data
     if (!ok) delay(500);
   }
   if (lit) digitalWrite(ACTIVITY_LED, LOW);
+  uint32_t took = millis() - began;
+  requests_++;
+  if (!ok) {
+    failed_++;
+    char line[48];
+    snprintf(line, sizeof line, "Request failed after %.1fs, signal %d dBm: ", took / 1000.0, (int)WiFi.RSSI());
+    log(line + error);
+  } else if (!contains(path, "/getUpdates") && took > slowest_) {
+    slowest_ = took;
+    slowest_host_ = host;
+  }
   return ok;
 }
 
@@ -207,6 +219,7 @@ bool EspPlatform::exchange(const HttpRequest& req, const std::string& host, cons
     error = in.received() ? "bad response from " + host : "no response from " + host;
     return false;
   }
+  heard_ = millis();
   HttpHead result;
   size_t sp = line.find(' ');
   result.status = sp == std::string::npos ? 0 : std::atoi(line.c_str() + sp + 1);
@@ -298,6 +311,18 @@ bool EspPlatform::exchange(const HttpRequest& req, const std::string& host, cons
     }
   }
   return true;
+}
+
+uint32_t EspPlatform::silent_ms() const { return millis() - heard_; }
+
+std::string EspPlatform::traffic() {
+  char line[160];
+  snprintf(line, sizeof line, "%u requests, %u failed, slowest %.1fs%s%s", requests_, failed_, slowest_ / 1000.0,
+           slowest_host_.empty() ? "" : " to ", slowest_host_.c_str());
+  requests_ = failed_ = 0;
+  slowest_ = 0;
+  slowest_host_.clear();
+  return line;
 }
 
 double EspPlatform::now() {

@@ -5,6 +5,7 @@
 #include <esp_task_wdt.h>
 #include <time.h>
 
+#include <atomic>
 #include <memory>
 
 #include "bot.h"
@@ -21,9 +22,13 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 constexpr uint32_t WATCHDOG_S = 60;
 constexpr uint32_t WIFI_RETRY_MS = 60 * 1000;
 constexpr uint32_t WIFI_GIVE_UP_MS = 10 * 60 * 1000;
+constexpr uint32_t WIFI_REPORT_MS = 60 * 1000;
 constexpr uint32_t HEAP_REPORT_MS = 10 * 60 * 1000;
 constexpr uint32_t WIFI_RESTART = 0x57494649;
 constexpr uint32_t UPDATE_RESTART = 0x55504454;
+constexpr uint32_t SILENT_RESTART = 0x4D555445;
+constexpr uint32_t SILENT_GIVE_UP_MS = 10 * 60 * 1000;
+constexpr double SILENT_HOLD_S = 60;
 constexpr double UPDATE_HOLD_S = 5 * 60;
 
 RTC_NOINIT_ATTR static uint32_t restart_note;
@@ -43,8 +48,31 @@ static uint32_t offline_since = 0;
 static uint32_t wifi_retried = 0;
 static uint32_t heap_reported = 0;
 static volatile bool boot_pressed = false;
+static std::atomic<unsigned> wifi_drops{0};
+static std::atomic<int> wifi_reason{0};
+static std::atomic<uint32_t> wifi_dropped_at{0};
+static unsigned wifi_drops_logged = 0;
+static uint32_t wifi_reported = 0;
 
 static void IRAM_ATTR on_boot_button() { boot_pressed = true; }
+
+static void on_wifi_drop(WiFiEvent_t, WiFiEventInfo_t info) {
+  wifi_reason = info.wifi_sta_disconnected.reason;
+  wifi_dropped_at = millis();
+  wifi_drops++;
+}
+
+static void report_wifi() {
+  unsigned drops = wifi_drops;
+  if (drops == wifi_drops_logged) return;
+  if (wifi_reported && millis() - wifi_reported < WIFI_REPORT_MS) return;
+  wifi_reported = millis();
+  int reason = wifi_reason;
+  platform.log("WiFi disconnected " + std::to_string(drops - wifi_drops_logged) + "x, last " +
+               std::to_string((millis() - wifi_dropped_at) / 1000) + "s ago, reason " + std::to_string(reason) + " " +
+               WiFi.disconnectReasonName((wifi_err_reason_t)reason));
+  wifi_drops_logged = drops;
+}
 
 static bool load_settings() {
   Preferences prefs;
@@ -75,7 +103,6 @@ static bool connect_wifi() {
   if (WiFi.status() == WL_CONNECTED) return true;
   Serial.printf("Connecting to WiFi \"%s\"", settings.wifi_ssid.c_str());
   WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
   WiFi.begin(settings.wifi_ssid.c_str(), settings.wifi_pass.c_str());
   for (int i = 0; i < 60 && WiFi.status() != WL_CONNECTED; i++) {
@@ -109,6 +136,7 @@ static bool sync_clock() {
 static std::string why_restarted() {
   esp_reset_reason_t reason = esp_reset_reason();
   bool wifi = reason == ESP_RST_SW && restart_note == WIFI_RESTART;
+  bool silent = reason == ESP_RST_SW && restart_note == SILENT_RESTART;
   bool update = reason == ESP_RST_SW && restart_note == UPDATE_RESTART;
   restart_note = 0;
   switch (reason) {
@@ -121,7 +149,9 @@ static std::string why_restarted() {
     case ESP_RST_BROWNOUT:
       return "a power dip";
     default:
-      return wifi ? "WiFi was down for 10 minutes" : update ? "a wireless update" : "";
+      if (wifi) return "WiFi was down for 10 minutes";
+      if (silent) return "10 minutes with no answer from any site";
+      return update ? "a wireless update" : "";
   }
 }
 
@@ -133,9 +163,20 @@ static void restart_if_updated() {
   ESP.restart();
 }
 
+static void restart_if_silent() {
+  if (platform.silent_ms() < SILENT_GIVE_UP_MS || (bot && bot->bid_within(SILENT_HOLD_S))) return;
+  report_wifi();
+  platform.log("No answer from any site for 10 minutes; restarting (WiFi status " + std::to_string((int)WiFi.status()) +
+               ", signal " + std::to_string((int)WiFi.RSSI()) + " dBm)");
+  restart_note = SILENT_RESTART;
+  Serial.flush();
+  ESP.restart();
+}
+
 static void wait_with_watchdog(uint32_t ms) {
   for (uint32_t waited = 0; waited < ms; waited += 1000) {
     restart_if_updated();
+    restart_if_silent();
     esp_task_wdt_reset();
     delay(ms - waited < 1000 ? ms - waited : 1000);
   }
@@ -176,7 +217,7 @@ static void report_heap() {
   uint32_t up = millis() / 60000;
   char line[64];
   snprintf(line, sizeof line, "Up %uh %02um, signal %d dBm", (unsigned)(up / 60), (unsigned)(up % 60), (int)WiFi.RSSI());
-  platform.log(line);
+  platform.log(std::string(line) + ", " + platform.traffic());
 }
 
 void setup() {
@@ -196,6 +237,7 @@ void setup() {
   esp_task_wdt_add(nullptr);
   boot_note = why_restarted();
   if (!boot_note.empty()) platform.log("Restarted after " + boot_note);
+  WiFi.onEvent(on_wifi_drop, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   while (!connect_wifi()) wait_with_watchdog(5000);
   wireless_begin(platform, settings.ota_pass.c_str());
   while (!sync_clock()) wait_with_watchdog(5000);
@@ -209,10 +251,12 @@ void loop() {
   wireless_hold(bot->bid_within(UPDATE_HOLD_S));
   restart_if_updated();
   report_heap();
+  report_wifi();
   if (!wifi_up()) {
     wait_with_watchdog(1000);
     return;
   }
+  restart_if_silent();
   if (!started) {
     started = bot->start();
     if (!started) {

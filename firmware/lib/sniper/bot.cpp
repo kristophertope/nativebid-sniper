@@ -430,6 +430,7 @@ Result Bot::poll(int wait) {
   if (!r.ok()) return r;
   for (JsonObject u : doc["result"].as<JsonArray>()) {
     offset_ = u["update_id"].as<long long>() + 1;
+    double got = p_.now();
     save();
     JsonObject q = u["callback_query"];
     if (!q.isNull()) {
@@ -449,10 +450,13 @@ Result Bot::poll(int wait) {
         continue;
       }
       std::string text = m["text"] | "";
-      p_.log("\xE2\x86\x90 " + text);
+      double sent = m["date"] | 0.0;
+      p_.log("\xE2\x86\x90 " + text + (sent > 0 ? " (sent " + num(std::round(got - sent)) + "s ago)" : ""));
       handle(text, m["reply_to_message"]["text"] | "");
     }
     r = flush();
+    p_.log((r.ok() ? "Reply confirmed " : "Reply not confirmed ") + num(std::round((p_.now() - got) * 10) / 10) +
+           "s after the command arrived");
     if (!r.ok()) return r;
   }
   return {};
